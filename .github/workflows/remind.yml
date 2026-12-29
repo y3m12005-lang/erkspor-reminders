@@ -1,16 +1,15 @@
 name: Erk Spor reminders
 on:
   schedule:
-    - cron: "*/30 3-19 * * *"   # every 30 min, 06:00–22:30 Istanbul (UTC+3)
+    - cron: "*/15 4-19 * * *"   # every 15 min, 07:00–22:45 Istanbul (UTC+3); stays inside the free private-repo minutes
   workflow_dispatch: {}
+concurrency: { group: remind, cancel-in-progress: false }
 jobs:
   remind:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 20 }
       - run: node remind.mjs
         env:
           FIREBASE_SA: ${{ secrets.FIREBASE_SA }}

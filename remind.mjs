@@ -1,4 +1,5 @@
-// Erk Spor reminder sender. Runs on GitHub Actions (free) every 30 minutes.
+// Erk Spor reminder sender. Runs on GitHub Actions (free) every 15 minutes, 07:00–23:00 Istanbul.
+// - Duyurular: every new announcement from Bülent Hoca goes to every member with notifications on
 // - 2 hours before each group's training: "Bugün 19:00'da Kickboks antrenmanın var"
 // - 5 days before a membership ends: "Üyeliğinin bitmesine 5 gün kaldı"
 // Each notification is sent once (a marker is saved in Firestore "notifs").
@@ -56,10 +57,10 @@ async function claim(id) {
     body: JSON.stringify({ fields: { at: { timestampValue: new Date().toISOString() } } }) });
   return r.ok;
 }
-async function send(uid, token, title, body, tag) {
+async function send(uid, token, title, body, tag, kind = "", url = "/?app=1") {
   if (DRY) { console.log("[dry]", uid, "|", title, "|", body); return; }
   const r = await fetch(`https://fcm.googleapis.com/v1/projects/${PROJECT}/messages:send`, { method: "POST", headers: H,
-    body: JSON.stringify({ message: { token, data: { title, body, tag, url: "/?app=1" },
+    body: JSON.stringify({ message: { token, data: { title, body, tag, url, kind },
       webpush: { headers: { Urgency: "high", TTL: "7200" } } } }) });
   if (r.ok) { console.log("sent", uid, title); return; }
   const t = await r.text(); console.warn("send failed", uid, r.status, t.slice(0, 200));
@@ -75,10 +76,24 @@ const nowMin = Number(parts.hour) * 60 + Number(parts.minute);
 const toMin = s => { const [h, m] = String(s).split(":").map(Number); return h * 60 + m; };
 console.log("Istanbul", today, parts.weekday, parts.hour + ":" + parts.minute);
 
-const [members, branches, pushes] = await Promise.all([list("members"), list("branches"), list("push")]);
+const [members, branches, pushes, news] = await Promise.all([list("members"), list("branches"), list("push"), list("announcements")]);
 const B = new Map(branches.map(b => [b.id, b]));
 const tokenOf = new Map(pushes.filter(p => p.token).map(p => [p.id, p.token]));
 let sent = 0;
+
+// 0) Duyurular: each new announcement (last 36 h, so a late-night one goes out in the morning) goes once to every member who has notifications on
+const memberIds = new Set(members.map(m => m.id));
+for (const a of news) {
+  if (!a.text || !(a.at > Date.now() - 36 * 3600000)) continue;
+  if (!(await claim(`a_${a.id}`))) continue;
+  const text = String(a.text).replace(/\s+/g, " ").trim();
+  const body = text.length > 180 ? text.slice(0, 177) + "…" : text;
+  for (const [uid, token] of tokenOf) {
+    if (!memberIds.has(uid)) continue;
+    await send(uid, token, "📢 Erk Spor duyurusu", body, `duyuru-${a.id}`, "duyuru", "/?app=1&tab=news");
+    sent++;
+  }
+}
 
 for (const m of members) {
   const token = tokenOf.get(m.id);
@@ -86,12 +101,12 @@ for (const m of members) {
   const exp = Number(m.expiresAt) || 0, b = B.get(m.branch);
   const first = m.name || "";
 
-  // 1) training in about 2 hours (window 90–150 min, because the job runs every 30 min)
+  // 1) training in about 2 hours (window 95–130 min; the job runs every 15 min, the marker stops repeats)
   if (exp > Date.now() && b?.schedule?.length) {
     for (const s of b.schedule) {
       if (Number(s.d) !== dayIdx) continue;
       const left = toMin(s.s) - nowMin;
-      if (left < 90 || left > 150) continue;
+      if (left < 95 || left > 130) continue;
       if (!(await claim(`t_${today}_${m.id}_${s.d}_${s.s}`))) continue;
       const needs = String(b.needs || "").split("\n").map(x => x.trim()).filter(Boolean).slice(0, 4).join(", ");
       await send(m.id, token, `🥊 ${s.s}'da ${b.name} antrenmanı`, `${first}, antrenmana 2 saat var.${needs ? ` Çantanı hazırla: ${needs}.` : ""}`, `t-${today}`);
