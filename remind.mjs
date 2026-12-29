@@ -117,7 +117,8 @@ for (const m of members) {
 
   // 2) membership ends within 5 days (sent once per end date, daytime only)
   if (exp > Date.now()) {
-    const daysLeft = Math.ceil((exp - Date.now()) / 86400000);
+    const endKey = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(exp));
+    const daysLeft = Math.round((Date.parse(`${endKey}T00:00:00+03:00`) - Date.parse(`${today}T00:00:00+03:00`)) / 86400000);   // whole days
     if (daysLeft <= 5 && nowMin >= 10 * 60 && nowMin <= 21 * 60 && (await claim(`e_${m.id}_${exp}`))) {
       const end = new Date(exp).toLocaleDateString("tr-TR", { timeZone: TZ, day: "numeric", month: "long" });
       await send(m.id, token, "⏳ Üyeliğin bitiyor", `${first}, üyeliğinin bitmesine ${daysLeft} gün kaldı (${end}). Yenilemek için Bülent Hoca ile görüş.`, `e-${exp}`);
