@@ -1,4 +1,4 @@
-// Erk Spor reminder sender. Runs on GitHub Actions (free) every 15 minutes, 07:00–23:00 Istanbul.
+// Erk Spor reminder sender. Runs on GitHub Actions (free) every 5 minutes, day and night.
 // - Duyurular: every new announcement from Bülent Hoca goes to every member with notifications on
 // - 2 hours before each group's training: "Bugün 19:00'da Kickboks antrenmanın var"
 // - 5 days before a membership ends: "Üyeliğinin bitmesine 5 gün kaldı"
@@ -81,10 +81,10 @@ const B = new Map(branches.map(b => [b.id, b]));
 const tokenOf = new Map(pushes.filter(p => p.token).map(p => [p.id, p.token]));
 let sent = 0;
 
-// 0) Duyurular: each new announcement (last 36 h, so a late-night one goes out in the morning) goes once to every member who has notifications on
+// 0) Duyurular: each new announcement (last 24 h) goes once to every member who has notifications on
 const memberIds = new Set(members.map(m => m.id));
 for (const a of news) {
-  if (!a.text || !(a.at > Date.now() - 36 * 3600000)) continue;
+  if (!a.text || !(a.at > Date.now() - 24 * 3600000)) continue;
   if (!(await claim(`a_${a.id}`))) continue;
   const text = String(a.text).replace(/\s+/g, " ").trim();
   const body = text.length > 180 ? text.slice(0, 177) + "…" : text;
@@ -101,12 +101,12 @@ for (const m of members) {
   const exp = Number(m.expiresAt) || 0, b = B.get(m.branch);
   const first = m.name || "";
 
-  // 1) training in about 2 hours (window 95–130 min; the job runs every 15 min, the marker stops repeats)
+  // 1) training in about 2 hours (window 105–125 min; the job runs every 5 min, the marker stops repeats)
   if (exp > Date.now() && b?.schedule?.length) {
     for (const s of b.schedule) {
       if (Number(s.d) !== dayIdx) continue;
       const left = toMin(s.s) - nowMin;
-      if (left < 95 || left > 130) continue;
+      if (left < 105 || left > 125) continue;
       if (!(await claim(`t_${today}_${m.id}_${s.d}_${s.s}`))) continue;
       const needs = String(b.needs || "").split("\n").map(x => x.trim()).filter(Boolean).slice(0, 4).join(", ");
       await send(m.id, token, `🥊 ${s.s}'da ${b.name} antrenmanı`, `${first}, antrenmana 2 saat var.${needs ? ` Çantanı hazırla: ${needs}.` : ""}`, `t-${today}`);

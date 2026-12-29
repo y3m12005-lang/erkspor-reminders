@@ -1,8 +1,10 @@
 name: Erk Spor reminders
 on:
   schedule:
-    - cron: "*/15 4-19 * * *"   # every 15 min, 07:00–22:45 Istanbul (UTC+3); stays inside the free private-repo minutes
+    - cron: "*/5 * * * *"   # every 5 minutes, day and night (duyurular + reminders)
   workflow_dispatch: {}
+permissions:
+  contents: write
 concurrency: { group: remind, cancel-in-progress: false }
 jobs:
   remind:
@@ -13,3 +15,11 @@ jobs:
       - run: node remind.mjs
         env:
           FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
+      # GitHub pauses schedules in public repos after 60 quiet days: an empty commit every ~45 days keeps it running
+      - name: keep schedule alive
+        run: |
+          last=$(git log -1 --format=%ct); now=$(date +%s)
+          if [ $(( (now - last) / 86400 )) -ge 45 ]; then
+            git config user.name "erk-spor-bot"; git config user.email "noreply@erkspor.app"
+            git commit --allow-empty -m "keepalive" && git push
+          fi
