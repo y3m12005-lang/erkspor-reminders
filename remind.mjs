@@ -82,14 +82,15 @@ const tokenOf = new Map(pushes.filter(p => p.token).map(p => [p.id, p.token]));
 let sent = 0;
 
 // 0) Duyurular: each new announcement (last 24 h) goes once to every member who has notifications on
-const memberIds = new Set(members.map(m => m.id));
+const groupOf = new Map(members.map(m => [m.id, m.branch]));
 for (const a of news) {
   if (!a.text || !(a.at > Date.now() - 24 * 3600000)) continue;
   if (!(await claim(`a_${a.id}`))) continue;
   const text = String(a.text).replace(/\s+/g, " ").trim();
   const body = text.length > 180 ? text.slice(0, 177) + "…" : text;
   for (const [uid, token] of tokenOf) {
-    if (!memberIds.has(uid)) continue;
+    if (!groupOf.has(uid)) continue;
+    if (a.group && groupOf.get(uid) !== a.group) continue;   // duyuru for one group only
     await send(uid, token, "📢 Erk Spor duyurusu", body, `duyuru-${a.id}`, "duyuru", "/?app=1&tab=news");
     sent++;
   }
